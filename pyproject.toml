@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "parquet-preflight"
-version = "0.1.1"
+version = "0.2.0"
 description = "Zero-dependency preflight CLI for Parquet small-file audits, S3 503 SlowDown risk checks, and Spark write planning."
 readme = "README.md"
 license = {text = "MIT"}
@@ -32,6 +32,12 @@ dependencies = []
 [project.optional-dependencies]
 s3 = ["boto3>=1.26"]
 dev = ["pytest>=7.0"]
+
+[project.urls]
+Homepage = "https://github.com/Hemanth0411/parquet-preflight"
+Repository = "https://github.com/Hemanth0411/parquet-preflight"
+Documentation = "https://github.com/Hemanth0411/parquet-preflight/tree/main/docs"
+Issues = "https://github.com/Hemanth0411/parquet-preflight/issues"
 
 [project.scripts]
 parquet-preflight = "parquet_preflight.cli:main"
