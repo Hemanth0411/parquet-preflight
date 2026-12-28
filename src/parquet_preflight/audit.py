@@ -1,8 +1,9 @@
 """Small-file audit logic for Parquet datasets."""
 
+from __future__ import annotations
+
 from collections import defaultdict
 from statistics import median
-from typing import Dict, List, Optional
 
 from parquet_preflight.models import (
     AuditResult,
@@ -30,7 +31,7 @@ BUCKET_SPECS = [
 ]
 
 
-def _build_buckets(entries: List[FileEntry]) -> List[SizeBucket]:
+def _build_buckets(entries: list[FileEntry]) -> list[SizeBucket]:
     total_files = len(entries)
     counts = [0] * len(BUCKET_SPECS)
     byte_sums = [0] * len(BUCKET_SPECS)
@@ -43,7 +44,7 @@ def _build_buckets(entries: List[FileEntry]) -> List[SizeBucket]:
                 byte_sums[idx] += size
                 break
 
-    buckets: List[SizeBucket] = []
+    buckets: list[SizeBucket] = []
     for idx, (label, _low, _high) in enumerate(BUCKET_SPECS):
         pct = (counts[idx] / total_files * 100.0) if total_files else 0.0
         buckets.append(
@@ -58,15 +59,15 @@ def _build_buckets(entries: List[FileEntry]) -> List[SizeBucket]:
 
 
 def _build_worst_prefixes(
-    entries: List[FileEntry],
+    entries: list[FileEntry],
     threshold_bytes: int,
     top_n: int = 5,
-) -> List[PrefixStats]:
-    grouped: Dict[str, List[int]] = defaultdict(list)
+) -> list[PrefixStats]:
+    grouped: dict[str, list[int]] = defaultdict(list)
     for entry in entries:
         grouped[entry.prefix].append(entry.size_bytes)
 
-    stats: List[PrefixStats] = []
+    stats: list[PrefixStats] = []
     for prefix, sizes in grouped.items():
         count = len(sizes)
         small_count = sum(1 for s in sizes if s < threshold_bytes)
@@ -87,10 +88,10 @@ def _build_worst_prefixes(
 
 
 def _sample_footers(
-    entries: List[FileEntry],
+    entries: list[FileEntry],
     sample_count: int,
     s3_client=None,
-) -> Optional[FooterStats]:
+) -> FooterStats | None:
     if sample_count <= 0 or not entries:
         return None
 
@@ -99,7 +100,7 @@ def _sample_footers(
     valid = 0
     total_bytes = 0
     total_footer = 0
-    overheads: List[float] = []
+    overheads: list[float] = []
 
     for entry in candidates:
         footer_len = read_footer_length(entry, s3_client=s3_client)
@@ -134,7 +135,7 @@ def _sample_footers(
 def evaluate_entries(
     target: str,
     source: str,
-    entries: List[FileEntry],
+    entries: list[FileEntry],
     min_mb: float = 64.0,
     max_small_ratio: float = 0.30,
     sample_footers: int = 0,
@@ -162,8 +163,8 @@ def evaluate_entries(
     worst_prefixes = _build_worst_prefixes(entries, threshold_bytes, top_n=top_prefixes)
     footer_stats = _sample_footers(entries, sample_footers, s3_client=s3_client)
 
-    reasons: List[str] = []
-    recommendations: List[str] = []
+    reasons: list[str] = []
+    recommendations: list[str] = []
     verdict = "PASS"
 
     # Determine verdict.
@@ -184,18 +185,19 @@ def evaluate_entries(
         )
     elif tiny_count > 0 and tiny_ratio >= 0.20:
         verdict = "WARN"
-        reasons.append(
-            f"{tiny_count} of {file_count} files ({tiny_ratio:.0%}) are under 1 MB."
-        )
+        reasons.append(f"{tiny_count} of {file_count} files ({tiny_ratio:.0%}) are under 1 MB.")
 
-    if footer_stats and footer_stats.valid_parquet_files > 0:
-        if footer_stats.avg_footer_overhead_pct >= 25.0:
-            if verdict == "PASS":
-                verdict = "WARN"
-            reasons.append(
-                f"Sampled Parquet footer overhead averages {footer_stats.avg_footer_overhead_pct:.1f}% "
-                f"(max {footer_stats.max_footer_overhead_pct:.1f}%)."
-            )
+    if (
+        footer_stats
+        and footer_stats.valid_parquet_files > 0
+        and footer_stats.avg_footer_overhead_pct >= 25.0
+    ):
+        if verdict == "PASS":
+            verdict = "WARN"
+        reasons.append(
+            f"Sampled Parquet footer overhead averages {footer_stats.avg_footer_overhead_pct:.1f}% "
+            f"(max {footer_stats.max_footer_overhead_pct:.1f}%)."
+        )
 
     if verdict != "PASS":
         target_bytes = 128 * MB
@@ -236,10 +238,10 @@ def run_audit(
     min_mb: float = 64.0,
     max_small_ratio: float = 0.30,
     include_all: bool = False,
-    max_files: Optional[int] = None,
-    sample_footers: Optional[int] = None,
-    profile: Optional[str] = None,
-    region: Optional[str] = None,
+    max_files: int | None = None,
+    sample_footers: int | None = None,
+    profile: str | None = None,
+    region: str | None = None,
     top_prefixes: int = 5,
 ) -> AuditResult:
     if is_s3_uri(target):
@@ -274,4 +276,3 @@ def run_audit(
         s3_client=client,
         top_prefixes=top_prefixes,
     )
-

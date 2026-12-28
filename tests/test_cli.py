@@ -18,7 +18,9 @@ def test_cli_audit_warn_json_and_fail_on_warn(tmp_path: Path, capsys):
     for i in range(3):
         _write_fake_parquet(tmp_path / f"small-{i}.parquet", payload_bytes=2048, footer_bytes=2048)
     for i in range(2):
-        _write_fake_parquet(tmp_path / f"ok-{i}.parquet", payload_bytes=1024 * 1024, footer_bytes=512)
+        _write_fake_parquet(
+            tmp_path / f"ok-{i}.parquet", payload_bytes=1024 * 1024, footer_bytes=512
+        )
 
     code = main(["audit", str(tmp_path), "--min-mb", "1", "--max-small-ratio", "0.5", "--json"])
     assert code == 0  # WARN without --fail-on-warn

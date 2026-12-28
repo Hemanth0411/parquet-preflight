@@ -38,7 +38,7 @@ def format_audit_text(result: AuditResult) -> str:
     ]
 
     for bucket in result.buckets:
-        bar_len = int(round(bucket.pct_of_files / 5.0))
+        bar_len = round(bucket.pct_of_files / 5.0)
         bar = "#" * bar_len
         lines.append(
             f"  {bucket.label:<10} {bucket.count:>7,}  {bucket.pct_of_files:>5.1f}%  "
@@ -122,4 +122,3 @@ def format_write_plan_text(result: WritePlanResult) -> str:
 
 def format_write_plan_json(result: WritePlanResult) -> str:
     return json.dumps(result.to_dict(), indent=2)
-

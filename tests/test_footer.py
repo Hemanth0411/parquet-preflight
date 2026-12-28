@@ -35,4 +35,3 @@ def test_read_local_footer_length(tmp_path: Path):
     target.write_bytes(blob)
 
     assert read_local_footer_length(str(target), len(blob)) == 1500
-

@@ -1,7 +1,9 @@
 """Data models for audit and write-plan results."""
 
+from __future__ import annotations
+
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -63,14 +65,14 @@ class AuditResult:
     small_file_count: int
     small_file_ratio: float
     max_small_ratio: float
-    buckets: List[SizeBucket]
-    worst_prefixes: List[PrefixStats]
-    footer_stats: Optional[FooterStats]
+    buckets: list[SizeBucket]
+    worst_prefixes: list[PrefixStats]
+    footer_stats: FooterStats | None
     verdict: str  # PASS, WARN, FAIL
-    reasons: List[str] = field(default_factory=list)
-    recommendations: List[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+    recommendations: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -84,13 +86,12 @@ class WritePlanResult:
     estimated_avg_file_mb: float
     recommended_coalesce: int
     recommended_file_mb: float
-    slots: Optional[int]
-    estimated_task_seconds: Optional[float]
-    estimated_commits_per_sec: Optional[float]
+    slots: int | None
+    estimated_task_seconds: float | None
+    estimated_commits_per_sec: float | None
     risk: str  # LOW, MEDIUM, HIGH
-    reasons: List[str] = field(default_factory=list)
-    recommendations: List[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+    recommendations: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
-

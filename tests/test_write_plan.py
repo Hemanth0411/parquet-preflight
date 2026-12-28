@@ -38,4 +38,3 @@ def test_huge_single_file_is_medium_risk():
     assert res.risk == "MEDIUM"
     assert res.recommended_coalesce == 40
     assert any("repartition(40)" in r for r in res.recommendations)
-

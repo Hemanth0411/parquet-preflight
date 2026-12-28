@@ -4,8 +4,9 @@ Designed to work with zero extra installs in AWS CloudShell, where `boto3`
 and IAM credentials are already present in the environment.
 """
 
+from __future__ import annotations
+
 import os
-from typing import List, Optional, Tuple
 from urllib.parse import urlparse
 
 from parquet_preflight.footer import parse_footer_length, read_local_footer_length
@@ -20,7 +21,7 @@ def is_s3_uri(target: str) -> bool:
     return target.startswith("s3://")
 
 
-def parse_s3_uri(uri: str) -> Tuple[str, str]:
+def parse_s3_uri(uri: str) -> tuple[str, str]:
     parsed = urlparse(uri)
     bucket = parsed.netloc
     prefix = parsed.path.lstrip("/")
@@ -39,12 +40,12 @@ def _matches_parquet(name: str, include_all: bool) -> bool:
 def scan_local(
     root_path: str,
     include_all: bool = False,
-    max_files: Optional[int] = None,
-) -> List[FileEntry]:
+    max_files: int | None = None,
+) -> list[FileEntry]:
     if not os.path.exists(root_path):
         raise PreflightError(f"Local path does not exist: {root_path}")
 
-    entries: List[FileEntry] = []
+    entries: list[FileEntry] = []
 
     if os.path.isfile(root_path):
         size = os.path.getsize(root_path)
@@ -72,7 +73,7 @@ def scan_local(
     return entries
 
 
-def _make_s3_client(profile: Optional[str] = None, region: Optional[str] = None):
+def _make_s3_client(profile: str | None = None, region: str | None = None):
     try:
         import boto3
         from botocore.config import Config
@@ -101,10 +102,10 @@ def _make_s3_client(profile: Optional[str] = None, region: Optional[str] = None)
 def scan_s3(
     uri: str,
     include_all: bool = False,
-    max_files: Optional[int] = None,
-    profile: Optional[str] = None,
-    region: Optional[str] = None,
-) -> Tuple[List[FileEntry], object]:
+    max_files: int | None = None,
+    profile: str | None = None,
+    region: str | None = None,
+) -> tuple[list[FileEntry], object]:
     """List matching objects under an S3 prefix and return (entries, s3_client)."""
     from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
 
@@ -112,7 +113,7 @@ def scan_s3(
     client = _make_s3_client(profile=profile, region=region)
     paginator = client.get_paginator("list_objects_v2")
 
-    entries: List[FileEntry] = []
+    entries: list[FileEntry] = []
     try:
         for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
             for obj in page.get("Contents", []):
@@ -142,23 +143,29 @@ def scan_s3(
     return entries, client
 
 
-def read_s3_footer_length(client, s3_uri: str, file_size_bytes: int) -> Optional[int]:
+def read_s3_footer_length(client, s3_uri: str, file_size_bytes: int) -> int | None:
     """Read the last 8 bytes of an S3 object via a single Range GET."""
     if file_size_bytes < 8:
         return None
     bucket, key = parse_s3_uri(s3_uri)
     try:
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        caught: tuple[type[BaseException], ...] = (BotoCoreError, ClientError, OSError)
+    except ImportError:
+        caught = (OSError,)
+
+    try:
         resp = client.get_object(Bucket=bucket, Key=key, Range="bytes=-8")
         trailer = resp["Body"].read()
-    except Exception:
+    except caught:
         return None
     return parse_footer_length(trailer, file_size_bytes)
 
 
-def read_footer_length(entry: FileEntry, s3_client=None) -> Optional[int]:
+def read_footer_length(entry: FileEntry, s3_client=None) -> int | None:
     if is_s3_uri(entry.path):
         if s3_client is None:
             return None
         return read_s3_footer_length(s3_client, entry.path, entry.size_bytes)
     return read_local_footer_length(entry.path, entry.size_bytes)
-

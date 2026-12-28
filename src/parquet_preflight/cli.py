@@ -1,8 +1,9 @@
 """Command-line interface for parquet-preflight."""
 
+from __future__ import annotations
+
 import argparse
 import sys
-from typing import List, Optional
 
 from parquet_preflight import __version__
 from parquet_preflight.audit import run_audit
@@ -163,7 +164,7 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
@@ -208,9 +209,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 estimated_task_seconds=args.task_seconds,
             )
             print(
-                format_write_plan_json(result)
-                if args.as_json
-                else format_write_plan_text(result)
+                format_write_plan_json(result) if args.as_json else format_write_plan_text(result)
             )
 
             if args.fail_on_risk == "high" and result.risk == "HIGH":
@@ -224,4 +223,3 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     return 0
-

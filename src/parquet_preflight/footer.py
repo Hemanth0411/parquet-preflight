@@ -5,14 +5,15 @@ Every valid Parquet file ends with 8 bytes:
   - bytes [-4:]  : ASCII magic bytes b"PAR1"
 """
 
+from __future__ import annotations
+
 import struct
-from typing import Optional
 
 PARQUET_MAGIC = b"PAR1"
 TRAILER_SIZE = 8
 
 
-def parse_footer_length(trailer: bytes, file_size_bytes: int) -> Optional[int]:
+def parse_footer_length(trailer: bytes, file_size_bytes: int) -> int | None:
     """Return footer length in bytes from an 8-byte Parquet trailer, or None if invalid."""
     if len(trailer) != TRAILER_SIZE:
         return None
@@ -24,7 +25,7 @@ def parse_footer_length(trailer: bytes, file_size_bytes: int) -> Optional[int]:
     return footer_len
 
 
-def read_local_footer_length(path: str, file_size_bytes: int) -> Optional[int]:
+def read_local_footer_length(path: str, file_size_bytes: int) -> int | None:
     """Read the last 8 bytes of a local file and return Parquet footer length."""
     if file_size_bytes < TRAILER_SIZE:
         return None
@@ -35,4 +36,3 @@ def read_local_footer_length(path: str, file_size_bytes: int) -> Optional[int]:
     except OSError:
         return None
     return parse_footer_length(trailer, file_size_bytes)
-

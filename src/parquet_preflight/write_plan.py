@@ -1,7 +1,8 @@
 """Heuristic write-plan checker for Spark/Parquet writes to object storage."""
 
+from __future__ import annotations
+
 import math
-from typing import List, Optional
 
 from parquet_preflight.models import WritePlanResult
 from parquet_preflight.scanner import PreflightError
@@ -14,8 +15,8 @@ def plan_write(
     total_bytes: float,
     partitions: int,
     target_file_mb: float = 128.0,
-    slots: Optional[int] = None,
-    estimated_task_seconds: Optional[float] = None,
+    slots: int | None = None,
+    estimated_task_seconds: float | None = None,
 ) -> WritePlanResult:
     """Estimate output file size, commit burst rate, and recommended coalesce(N)."""
     if total_bytes <= 0:
@@ -34,13 +35,13 @@ def plan_write(
     recommended_coalesce = max(1, math.ceil(total_mb / target_file_mb))
     recommended_file_mb = total_mb / recommended_coalesce
 
-    commits_per_sec: Optional[float] = None
+    commits_per_sec: float | None = None
     if slots is not None and estimated_task_seconds is not None:
         active_writers = min(partitions, slots)
         commits_per_sec = active_writers / estimated_task_seconds
 
-    reasons: List[str] = []
-    recommendations: List[str] = []
+    reasons: list[str] = []
+    recommendations: list[str] = []
     risk = "LOW"
 
     if estimated_avg_mb < 1.0 and partitions >= 200:
@@ -101,9 +102,10 @@ def plan_write(
         recommended_file_mb=round(recommended_file_mb, 2),
         slots=slots,
         estimated_task_seconds=estimated_task_seconds,
-        estimated_commits_per_sec=round(commits_per_sec, 1) if commits_per_sec is not None else None,
+        estimated_commits_per_sec=round(commits_per_sec, 1)
+        if commits_per_sec is not None
+        else None,
         risk=risk,
         reasons=reasons,
         recommendations=recommendations,
     )
-
