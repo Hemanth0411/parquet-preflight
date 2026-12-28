@@ -88,6 +88,45 @@ def _build_worst_prefixes(
     return stats[:top_n]
 
 
+def _extract_hive_partition(prefix: str) -> str:
+    """Return joined Hive `key=value` segments from a prefix, or '(unpartitioned)'."""
+    norm = prefix.replace("\\", "/").strip("/")
+    if not norm:
+        return "(unpartitioned)"
+    parts = [seg for seg in norm.split("/") if "=" in seg and not seg.startswith("=")]
+    return "/".join(parts) if parts else "(unpartitioned)"
+
+
+def _build_partition_rollups(
+    entries: list[FileEntry],
+    threshold_bytes: int,
+    top_n: int = 10,
+) -> list[PrefixStats]:
+    grouped: dict[str, list[int]] = defaultdict(list)
+    for entry in entries:
+        part_key = _extract_hive_partition(entry.prefix)
+        grouped[part_key].append(entry.size_bytes)
+
+    stats: list[PrefixStats] = []
+    for part_key, sizes in grouped.items():
+        count = len(sizes)
+        small_count = sum(1 for s in sizes if s < threshold_bytes)
+        total = sum(sizes)
+        stats.append(
+            PrefixStats(
+                prefix=part_key,
+                file_count=count,
+                small_file_count=small_count,
+                total_bytes=total,
+                avg_bytes=total / count if count else 0.0,
+                small_file_ratio=round(small_count / count, 4) if count else 0.0,
+            )
+        )
+
+    stats.sort(key=lambda p: (p.small_file_count, p.small_file_ratio, p.file_count), reverse=True)
+    return stats[:top_n]
+
+
 def _sample_footers(
     entries: list[FileEntry],
     sample_count: int,
@@ -142,6 +181,7 @@ def evaluate_entries(
     sample_footers: int = 0,
     s3_client=None,
     top_prefixes: int = 5,
+    group_by_partition: bool = False,
 ) -> AuditResult:
     if not entries:
         raise PreflightError(f"No matching Parquet files found at: {target}")
@@ -164,6 +204,11 @@ def evaluate_entries(
 
     buckets = _build_buckets(entries)
     worst_prefixes = _build_worst_prefixes(entries, threshold_bytes, top_n=top_prefixes)
+    partition_rollups = (
+        _build_partition_rollups(entries, threshold_bytes, top_n=max(top_prefixes, 10))
+        if group_by_partition
+        else []
+    )
     footer_stats = _sample_footers(entries, sample_footers, s3_client=s3_client)
 
     reasons: list[str] = []
@@ -209,6 +254,10 @@ def evaluate_entries(
             f"Compact to ~{ideal_files} file(s) targeting ~128 MB each "
             "(e.g., coalesce/repartition before write, or run a compaction job)."
         )
+        recommendations.append(
+            f'PySpark hint: spark.read.parquet("{target}").coalesce({ideal_files})'
+            f'.write.mode("overwrite").parquet("{target}")'
+        )
         if tiny_count > 0:
             recommendations.append(
                 "Avoid inheriting a large shuffle.partitions count directly at write time."
@@ -233,6 +282,7 @@ def evaluate_entries(
         verdict=verdict,
         reasons=reasons,
         recommendations=recommendations,
+        partition_rollups=partition_rollups,
     )
 
 
@@ -246,6 +296,7 @@ def run_audit(
     profile: str | None = None,
     region: str | None = None,
     top_prefixes: int = 5,
+    group_by_partition: bool = False,
 ) -> AuditResult:
     if is_s3_uri(target):
         entries, client = scan_s3(
@@ -278,4 +329,5 @@ def run_audit(
         sample_footers=effective_sample,
         s3_client=client,
         top_prefixes=top_prefixes,
+        group_by_partition=group_by_partition,
     )

@@ -71,6 +71,7 @@ class AuditResult:
     verdict: str  # PASS, WARN, FAIL
     reasons: list[str] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
+    partition_rollups: list[PrefixStats] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
