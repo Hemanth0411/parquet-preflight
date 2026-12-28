@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 
 from parquet_preflight import __version__
@@ -191,12 +192,16 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "write-plan":
             if args.total_gb is not None:
-                if args.total_gb <= 0:
-                    raise PreflightError("--total-gb must be greater than 0.")
+                if not math.isfinite(args.total_gb) or args.total_gb <= 0:
+                    raise PreflightError("--total-gb must be a finite number greater than 0.")
                 total_bytes = args.total_gb * GB
             else:
-                if args.row_bytes is None or args.row_bytes <= 0:
-                    raise PreflightError("--rows requires a positive --row-bytes value.")
+                if (
+                    args.row_bytes is None
+                    or not math.isfinite(args.row_bytes)
+                    or args.row_bytes <= 0
+                ):
+                    raise PreflightError("--rows requires a positive finite --row-bytes value.")
                 if args.rows <= 0:
                     raise PreflightError("--rows must be greater than 0.")
                 total_bytes = args.rows * args.row_bytes

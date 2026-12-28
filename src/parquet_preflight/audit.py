@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from statistics import median
 
@@ -145,10 +146,12 @@ def evaluate_entries(
     if not entries:
         raise PreflightError(f"No matching Parquet files found at: {target}")
 
-    if min_mb <= 0:
-        raise PreflightError("--min-mb must be greater than 0.")
-    if not (0.0 <= max_small_ratio <= 1.0):
+    if not math.isfinite(min_mb) or min_mb <= 0:
+        raise PreflightError("--min-mb must be a finite number greater than 0.")
+    if not math.isfinite(max_small_ratio) or not (0.0 <= max_small_ratio <= 1.0):
         raise PreflightError("--max-small-ratio must be between 0.0 and 1.0.")
+    if top_prefixes < 0:
+        raise PreflightError("--top-prefixes must be 0 or greater.")
 
     sizes = [e.size_bytes for e in entries]
     file_count = len(sizes)

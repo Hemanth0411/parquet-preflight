@@ -19,16 +19,18 @@ def plan_write(
     estimated_task_seconds: float | None = None,
 ) -> WritePlanResult:
     """Estimate output file size, commit burst rate, and recommended coalesce(N)."""
-    if total_bytes <= 0:
-        raise PreflightError("Total dataset size must be greater than 0.")
+    if not math.isfinite(total_bytes) or total_bytes <= 0:
+        raise PreflightError("Total dataset size must be a finite number greater than 0.")
     if partitions <= 0:
         raise PreflightError("--partitions must be a positive integer.")
-    if target_file_mb <= 0:
-        raise PreflightError("--target-mb must be greater than 0.")
+    if not math.isfinite(target_file_mb) or target_file_mb <= 0:
+        raise PreflightError("--target-mb must be a finite number greater than 0.")
     if slots is not None and slots <= 0:
         raise PreflightError("--slots must be a positive integer.")
-    if estimated_task_seconds is not None and estimated_task_seconds <= 0:
-        raise PreflightError("--task-seconds must be greater than 0.")
+    if estimated_task_seconds is not None and (
+        not math.isfinite(estimated_task_seconds) or estimated_task_seconds <= 0
+    ):
+        raise PreflightError("--task-seconds must be a finite number greater than 0.")
 
     total_mb = total_bytes / MB
     estimated_avg_mb = total_mb / partitions
