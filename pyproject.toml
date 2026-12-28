@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "parquet-preflight"
-version = "0.1.0"
+version = "0.1.1"
 description = "Zero-dependency preflight CLI for Parquet small-file audits, S3 503 SlowDown risk checks, and Spark write planning."
 readme = "README.md"
 license = {text = "MIT"}
