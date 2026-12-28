@@ -1,11 +1,12 @@
 """Tests for v0.2.0 features: Hive partition rollups, PySpark hint, github-summary, project URLs."""
 
+import json
 import struct
 from pathlib import Path
 
 from parquet_preflight.audit import MB, _extract_hive_partition, evaluate_entries
 from parquet_preflight.cli import main
-from parquet_preflight.models import FileEntry
+from parquet_preflight.models import SCHEMA_VERSION, FileEntry
 
 
 def _write_fake_parquet(path: Path, payload_bytes: int, footer_bytes: int = 256) -> None:
@@ -106,3 +107,17 @@ def test_pyproject_has_urls_for_pypi():
     assert "[project.urls]" in text
     for key in ("Homepage", "Repository", "Documentation", "Issues"):
         assert f"{key} =" in text
+
+
+def test_json_output_includes_schema_version(tmp_path: Path, capsys):
+    _write_fake_parquet(tmp_path / "p-0.parquet", payload_bytes=2048)
+
+    code_audit = main(["audit", str(tmp_path), "--format", "json"])
+    assert code_audit in (0, 1)
+    audit_payload = json.loads(capsys.readouterr().out)
+    assert audit_payload["schema_version"] == SCHEMA_VERSION
+
+    code_plan = main(["write-plan", "--total-gb", "0.02", "--partitions", "2000", "--json"])
+    assert code_plan == 0
+    plan_payload = json.loads(capsys.readouterr().out)
+    assert plan_payload["schema_version"] == SCHEMA_VERSION
