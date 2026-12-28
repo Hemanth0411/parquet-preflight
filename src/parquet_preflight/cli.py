@@ -9,8 +9,10 @@ import sys
 from parquet_preflight import __version__
 from parquet_preflight.audit import run_audit
 from parquet_preflight.formatters import (
+    format_audit_github_summary,
     format_audit_json,
     format_audit_text,
+    format_write_plan_github_summary,
     format_write_plan_json,
     format_write_plan_text,
 )
@@ -82,6 +84,11 @@ def _build_parser() -> argparse.ArgumentParser:
         help="How many small-file hotspot prefixes to display. Default: 5.",
     )
     audit_p.add_argument(
+        "--group-by-partition",
+        action="store_true",
+        help="Aggregate small-file counts and ratios by Hive partition keys (key=value).",
+    )
+    audit_p.add_argument(
         "--profile",
         default=None,
         help="AWS CLI profile name for S3 scans (optional; CloudShell/IAM roles work automatically).",
@@ -97,10 +104,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Exit with code 1 on WARN as well as FAIL.",
     )
     audit_p.add_argument(
+        "--format",
+        choices=["text", "json", "github-summary"],
+        default="text",
+        dest="output_format",
+        help="Output format. Default: text.",
+    )
+    audit_p.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
-        help="Emit machine-readable JSON output.",
+        help="Emit machine-readable JSON output (alias for --format json).",
     )
 
     # write-plan subcommand
@@ -156,10 +170,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Exit with code 1 if risk meets or exceeds this level.",
     )
     plan_p.add_argument(
+        "--format",
+        choices=["text", "json", "github-summary"],
+        default="text",
+        dest="output_format",
+        help="Output format. Default: text.",
+    )
+    plan_p.add_argument(
         "--json",
         action="store_true",
         dest="as_json",
-        help="Emit machine-readable JSON output.",
+        help="Emit machine-readable JSON output (alias for --format json).",
     )
 
     return parser
@@ -181,8 +202,15 @@ def main(argv: list[str] | None = None) -> int:
                 profile=args.profile,
                 region=args.region,
                 top_prefixes=args.top_prefixes,
+                group_by_partition=args.group_by_partition,
             )
-            print(format_audit_json(result) if args.as_json else format_audit_text(result))
+            fmt = "json" if args.as_json else args.output_format
+            if fmt == "json":
+                print(format_audit_json(result))
+            elif fmt == "github-summary":
+                print(format_audit_github_summary(result))
+            else:
+                print(format_audit_text(result))
 
             if result.verdict == "FAIL":
                 return 1
@@ -213,9 +241,13 @@ def main(argv: list[str] | None = None) -> int:
                 slots=args.slots,
                 estimated_task_seconds=args.task_seconds,
             )
-            print(
-                format_write_plan_json(result) if args.as_json else format_write_plan_text(result)
-            )
+            fmt = "json" if args.as_json else args.output_format
+            if fmt == "json":
+                print(format_write_plan_json(result))
+            elif fmt == "github-summary":
+                print(format_write_plan_github_summary(result))
+            else:
+                print(format_write_plan_text(result))
 
             if args.fail_on_risk == "high" and result.risk == "HIGH":
                 return 1

@@ -69,6 +69,16 @@ def format_audit_text(result: AuditResult) -> str:
                 f"avg {format_bytes(p.avg_bytes)}, total {format_bytes(p.total_bytes)})"
             )
 
+    if result.partition_rollups:
+        lines.append("")
+        lines.append("Hive partition rollups:")
+        for p in result.partition_rollups:
+            lines.append(
+                f"  {p.prefix}  ({p.small_file_count:,}/{p.file_count:,} small, "
+                f"{p.small_file_ratio:.0%}, avg {format_bytes(p.avg_bytes)}, "
+                f"total {format_bytes(p.total_bytes)})"
+            )
+
     if result.reasons:
         lines.append("")
         lines.append("Findings:")
@@ -105,6 +115,16 @@ def format_write_plan_text(result: WritePlanResult) -> str:
             f"(slots={result.slots}, task={result.estimated_task_seconds:g}s)"
         )
 
+    if result.partition_rollups:
+        lines.append("")
+        lines.append("Hive partition rollups:")
+        for p in result.partition_rollups:
+            lines.append(
+                f"  {p.prefix}  ({p.small_file_count:,}/{p.file_count:,} small, "
+                f"{p.small_file_ratio:.0%}, avg {format_bytes(p.avg_bytes)}, "
+                f"total {format_bytes(p.total_bytes)})"
+            )
+
     if result.reasons:
         lines.append("")
         lines.append("Findings:")
@@ -122,3 +142,83 @@ def format_write_plan_text(result: WritePlanResult) -> str:
 
 def format_write_plan_json(result: WritePlanResult) -> str:
     return json.dumps(result.to_dict(), indent=2)
+
+
+def format_audit_github_summary(result: AuditResult) -> str:
+    """Format an AuditResult as compact Markdown for $GITHUB_STEP_SUMMARY."""
+    lines = [
+        f"### parquet-preflight audit — `{result.verdict}`",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Target | `{result.target}` ({result.source}) |",
+        f"| Files | {result.file_count:,} |",
+        f"| Total size | {format_bytes(result.total_bytes)} |",
+        f"| Median / Avg size | {format_bytes(result.median_bytes)} / {format_bytes(result.avg_bytes)} |",
+        (
+            f"| Small files (< {result.small_file_threshold_mb:g} MB) | "
+            f"{result.small_file_count:,} ({result.small_file_ratio:.1%}, limit {result.max_small_ratio:.0%}) |"
+        ),
+    ]
+
+    if result.footer_stats is not None and result.footer_stats.valid_parquet_files > 0:
+        fs = result.footer_stats
+        lines.append(
+            f"| Footer overhead (sampled) | avg {fs.avg_footer_overhead_pct:.1f}% / max {fs.max_footer_overhead_pct:.1f}% |"
+        )
+
+    if result.partition_rollups:
+        lines.extend(
+            [
+                "",
+                "#### Hive partition rollups",
+                "",
+                "| Partition | Small / Total | Small % | Avg size | Total |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for p in result.partition_rollups:
+            lines.append(
+                f"| `{p.prefix}` | {p.small_file_count:,} / {p.file_count:,} | "
+                f"{p.small_file_ratio:.0%} | {format_bytes(p.avg_bytes)} | {format_bytes(p.total_bytes)} |"
+            )
+
+    if result.reasons:
+        lines.extend(["", "**Findings:**"])
+        lines.extend(f"- {r}" for r in result.reasons)
+
+    if result.recommendations:
+        lines.extend(["", "**Recommendations:**"])
+        lines.extend(f"- {r}" for r in result.recommendations)
+
+    return "\n".join(lines)
+
+
+def format_write_plan_github_summary(result: WritePlanResult) -> str:
+    """Format a WritePlanResult as compact Markdown for $GITHUB_STEP_SUMMARY."""
+    lines = [
+        f"### parquet-preflight write-plan — Risk: `{result.risk}`",
+        "",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Dataset size | {format_bytes(result.total_bytes)} |",
+        f"| Planned partitions | {result.partitions:,} |",
+        f"| Predicted avg file | {result.estimated_avg_file_mb:.3f} MB |",
+        f"| Recommended coalesce | `{result.recommended_coalesce:,}` (~{result.recommended_file_mb:.1f} MB/file) |",
+    ]
+
+    if result.estimated_commits_per_sec is not None:
+        lines.append(
+            f"| Est. commit burst | ~{result.estimated_commits_per_sec:.1f} PUT/s "
+            f"(slots={result.slots}, task={result.estimated_task_seconds:g}s) |"
+        )
+
+    if result.reasons:
+        lines.extend(["", "**Findings:**"])
+        lines.extend(f"- {r}" for r in result.reasons)
+
+    if result.recommendations:
+        lines.extend(["", "**Recommendations:**"])
+        lines.extend(f"- {r}" for r in result.recommendations)
+
+    return "\n".join(lines)
