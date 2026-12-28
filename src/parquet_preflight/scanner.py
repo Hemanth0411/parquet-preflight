@@ -47,6 +47,9 @@ def scan_local(
 
     entries: list[FileEntry] = []
 
+    if max_files is not None and max_files <= 0:
+        return entries
+
     if os.path.isfile(root_path):
         size = os.path.getsize(root_path)
         parent = os.path.dirname(root_path) or "."
@@ -107,10 +110,13 @@ def scan_s3(
     region: str | None = None,
 ) -> tuple[list[FileEntry], object]:
     """List matching objects under an S3 prefix and return (entries, s3_client)."""
-    from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
-
     bucket, prefix = parse_s3_uri(uri)
     client = _make_s3_client(profile=profile, region=region)
+    if max_files is not None and max_files <= 0:
+        return [], client
+
+    from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError
+
     paginator = client.get_paginator("list_objects_v2")
 
     entries: list[FileEntry] = []
