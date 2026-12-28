@@ -115,16 +115,6 @@ def format_write_plan_text(result: WritePlanResult) -> str:
             f"(slots={result.slots}, task={result.estimated_task_seconds:g}s)"
         )
 
-    if result.partition_rollups:
-        lines.append("")
-        lines.append("Hive partition rollups:")
-        for p in result.partition_rollups:
-            lines.append(
-                f"  {p.prefix}  ({p.small_file_count:,}/{p.file_count:,} small, "
-                f"{p.small_file_ratio:.0%}, avg {format_bytes(p.avg_bytes)}, "
-                f"total {format_bytes(p.total_bytes)})"
-            )
-
     if result.reasons:
         lines.append("")
         lines.append("Findings:")

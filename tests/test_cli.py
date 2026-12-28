@@ -71,6 +71,27 @@ def test_cli_write_plan_rows_high_risk(capsys):
     assert payload["recommended_coalesce"] == 1
 
 
+def test_cli_write_plan_text_output(capsys):
+    code = main(
+        [
+            "write-plan",
+            "--total-gb",
+            "0.02",
+            "--partitions",
+            "2000",
+            "--slots",
+            "1500",
+            "--task-seconds",
+            "2",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "parquet-preflight write-plan  [RISK: HIGH]" in out
+    assert "Recommended coalesce: 1" in out
+    assert "Est. commit burst:" in out
+
+
 def test_cli_missing_path_returns_2(capsys):
     code = main(["audit", "nonexistent_dir_xyz_123"])
     assert code == 2
