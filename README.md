@@ -1,53 +1,57 @@
+<div align="center">
+
 # parquet-preflight
 
-Zero-dependency preflight CLI for catching **Parquet small-file problems**, **metadata footer overhead**, and **S3 `503 SlowDown` burst risks** before running Spark, Glue, Athena, or Trino jobs.
+Read-only, zero-dependency CLI for catching Parquet small-file problems, footer bloat, and S3 `503 SlowDown` burst risks before running Spark, Glue, Athena, or Trino jobs.
 
-- **Zero required dependencies** (pure Python `>=3.9`).
-- **AWS CloudShell ready** — automatically uses the preinstalled `boto3` and your logged-in IAM session with no extra setup.
-- **Deterministic exit codes & `--json` output** — built for CI gates, Airflow pre-run checks, and automated coding agents.
-- **Read-only** — lists objects and optionally reads the last 8 bytes of a Parquet file to measure footer length.
+[![PyPI version](https://img.shields.io/pypi/v/parquet-preflight)](https://pypi.org/project/parquet-preflight/)
+[![Python versions](https://img.shields.io/pypi/pyversions/parquet-preflight)](https://pypi.org/project/parquet-preflight/)
+[![CI](https://github.com/Hemanth0411/parquet-preflight/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/Hemanth0411/parquet-preflight/actions/workflows/ci-cd.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/Hemanth0411/parquet-preflight/blob/main/LICENSE)
 
----
+</div>
+
+## Why this exists
+
+- **Small files slow scans and risk S3 `503 SlowDown`**: high object counts add listing and GET overhead, and unthrottled parallel commits can overwhelm a prefix before S3 auto-scales.
+- **Footer bloat adds up fast**: tiny Parquet files often carry metadata footers that consume a large share of total file size. Optional 8-byte trailer sampling measures this without downloading whole files.
+- **Deterministic for CI and coding agents**: predictable exit codes (`0`, `1`, `2`) and `--json` output make it easy to gate pipelines and feed structured results to automated checks.
+- **Zero runtime dependencies, CloudShell ready**: pure Python (`>=3.9`) with no required packages. On AWS CloudShell, it automatically reuses the preinstalled `boto3` and active IAM session.
 
 ## Install
 
 ```bash
-# Local audits + write-plan (zero dependencies)
+# Local audits and write-plan (zero dependencies)
 pip install parquet-preflight
 
-# With S3 support (not needed in AWS CloudShell, where boto3 is preinstalled)
+# With Amazon S3 support (not needed inside AWS CloudShell)
 pip install "parquet-preflight[s3]"
 ```
 
-### Run inside AWS CloudShell
+### AWS CloudShell
 
-Open **AWS CloudShell** from the top bar of the AWS Management Console:
+Open AWS CloudShell from the AWS Management Console and run:
 
 ```bash
 pip install parquet-preflight
 parquet-preflight audit s3://your-bucket/your-prefix/
 ```
 
-No access keys or `--profile` flags needed — CloudShell provides your active IAM credentials and `boto3` automatically.
+No access keys or `--profile` flags are needed in CloudShell. The CLI uses your active IAM credentials and the preinstalled `boto3`.
 
----
+## Usage
 
-## Commands
-
-### 1. `audit` — Inspect local or S3 Parquet file sizes
+### `audit`: inspect local or S3 Parquet file sizes
 
 ```bash
-# Local directory (samples up to 20 smallest files for Parquet footer overhead)
+# Local directory (samples the 20 smallest files for footer overhead by default)
 parquet-preflight audit ./data --min-mb 64 --max-small-ratio 0.30
 
 # Amazon S3 prefix (LIST-only by default to stay fast and cheap)
-parquet-preflight audit s3://my-bucket/lakehouse/table/
+parquet-preflight audit s3://example-bucket/events/
 
 # S3 prefix with 8-byte Range GET footer sampling on the 10 smallest files
-parquet-preflight audit s3://my-bucket/lakehouse/table/ --sample-footers 10
-
-# CI / Airflow gate mode
-parquet-preflight audit s3://my-bucket/lakehouse/table/ --fail-on-warn --json
+parquet-preflight audit s3://example-bucket/events/ --sample-footers 10
 ```
 
 Example output:
@@ -75,32 +79,108 @@ Recommendations:
   - Avoid inheriting a large shuffle.partitions count directly at write time.
 ```
 
-### 2. `write-plan` — Check a Spark/Parquet write before executing it
+#### `audit` options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `target` | required | Local path or S3 URI (`./data` or `s3://bucket/prefix/`). |
+| `--min-mb` | `64` | Files smaller than this size (MB) count as small files. |
+| `--max-small-ratio` | `0.30` | Allowed ratio of small files (`0.0` to `1.0`) before warning or failing. |
+| `--include-all` | off | Include all non-hidden files instead of only `*.parquet`. |
+| `--max-files` | none | Stop scanning after `N` files (useful for large S3 prefixes). |
+| `--sample-footers` | `20` local / `0` S3 | Number of smallest files to read the last 8 bytes from for footer overhead. |
+| `--top-prefixes` | `5` | Number of small-file hotspot prefixes to display. |
+| `--profile` | none | Optional AWS CLI profile name for S3 scans. |
+| `--region` | none | Optional AWS region name for S3 scans. |
+| `--fail-on-warn` | off | Exit with code `1` on `WARN` as well as `FAIL`. |
+| `--json` | off | Emit machine-readable JSON output. |
+
+### `write-plan`: check a Spark/Parquet write before running it
 
 ```bash
-# Using estimated total size
+# Estimate from total output size
 parquet-preflight write-plan --total-gb 0.02 --partitions 2000 --slots 1500 --task-seconds 2
 
-# Using row count and average Parquet bytes/row
+# Estimate from row count and average Parquet bytes per row
 parquet-preflight write-plan --rows 150000 --row-bytes 180 --partitions 2000 --target-mb 128
+```
 
-# Fail CI if heuristic risk is HIGH
+Example output:
+
+```text
+parquet-preflight write-plan  [RISK: HIGH]
+Note: Heuristic estimate (not an AWS service guarantee).
+Dataset size:         20.48 MB
+Planned partitions:   2,000
+Predicted avg file:   0.010 MB
+Target file size:     128 MB
+Recommended coalesce: 1 (~20.5 MB/file)
+Est. commit burst:    ~750.0 PUT/s (slots=1500, task=2s)
+
+Findings:
+  - Writing 2000 files at ~0.010 MB each creates extreme small-file and metadata overhead.
+  - Estimated commit burst rate is ~750 PUT/s to one prefix; high risk of S3 503 SlowDown before prefix auto-scaling reacts.
+
+Recommendations:
+  - Use coalesce(1) before write to target ~20.5 MB per file (reduces files from 2000 to 1).
+```
+
+> **Note:** `write-plan` is a heuristic sanity check based on `min(partitions, slots) / task_seconds` and target file size math. It is not an AWS service guarantee.
+
+#### `write-plan` options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--total-gb` | required* | Estimated total output size in GB. |
+| `--rows` | required* | Estimated output row count (use with `--row-bytes`). |
+| `--row-bytes` | none | Estimated average Parquet bytes per row (required when using `--rows`). |
+| `--partitions` | required | Planned write partition count (e.g., `spark.sql.shuffle.partitions`). |
+| `--target-mb` | `128` | Target Parquet file size in MB. |
+| `--slots` | none | Concurrent writer task slots (for commit burst estimate). |
+| `--task-seconds` | none | Estimated seconds per write task (used with `--slots` for PUT/s estimate). |
+| `--fail-on-risk` | none | Exit with code `1` if risk meets or exceeds `medium` or `high`. |
+| `--json` | off | Emit machine-readable JSON output. |
+
+*\*Provide either `--total-gb` or `--rows` (mutually exclusive).*
+
+## Using with CI & Coding Agents
+
+Pass `--json` to get stable, structured output and rely on exit codes for flow control:
+
+```bash
+# Gate a pipeline step or pull request check on S3 layout health
+parquet-preflight audit s3://example-bucket/events/ --fail-on-warn --json > audit.json
+
+# Gate a Spark write config change before deployment
 parquet-preflight write-plan --total-gb 0.5 --partitions 4000 --fail-on-risk high --json
 ```
 
-> **Note:** `write-plan` uses a simple heuristic (`min(partitions, slots) / task_seconds` and target file size math). It is a preflight sanity check, not an AWS service guarantee.
-
----
-
-## Exit codes
+### Exit codes
 
 | Code | Meaning |
 | --- | --- |
-| `0` | `PASS` (or `WARN` without `--fail-on-warn`) |
-| `1` | `FAIL` (or `WARN` with `--fail-on-warn`, or `write-plan` meeting `--fail-on-risk`) |
+| `0` | `PASS` (or `WARN` without `--fail-on-warn`; or `write-plan` below `--fail-on-risk`) |
+| `1` | `FAIL` (or `WARN` with `--fail-on-warn`; or `write-plan` meeting `--fail-on-risk`) |
 | `2` | Invalid input, missing `boto3`, missing AWS credentials, or S3 error |
 
----
+## Docs & ADRs
+
+- [Architecture](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/architecture.md): package layout, data flow, and safety model.
+- [AWS CloudShell Guide](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/cloudshell.md): running read-only audits directly from your browser.
+- [Architecture Decision Records (ADRs)](https://github.com/Hemanth0411/parquet-preflight/tree/main/docs/adr):
+  - [0001: Zero runtime dependencies](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0001-zero-runtime-dependencies.md)
+  - [0002: Last 8-byte Parquet footer sampling](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0002-last-8-byte-parquet-footer.md)
+  - [0003: LIST-only default on S3](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0003-list-only-default-on-s3.md)
+  - [0004: Heuristic write-plan](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0004-heuristic-write-plan.md)
+
+## Roadmap
+
+Planned ideas for `v0.2`:
+
+- Partition-aware `audit` summaries (group skew and small-file ratios by Hive partition keys).
+- Optional SARIF / GitHub Actions summary output for inline PR annotations.
+- Compaction command generator (emit ready-to-run Spark SQL / PySpark snippets based on audit output).
+- Support for auditing multiple prefixes in one run via a simple config file.
 
 ## Development
 
@@ -113,4 +193,4 @@ pytest
 
 ## License
 
-MIT
+MIT License. See [LICENSE](https://github.com/Hemanth0411/parquet-preflight/blob/main/LICENSE).
