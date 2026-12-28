@@ -41,6 +41,8 @@ No access keys or `--profile` flags are needed in CloudShell. The CLI uses your 
 
 ## Usage
 
+**Scope:** `write-plan` is pure math and works for any Spark engine (AWS Glue, EMR, Databricks, Trino, or local). `audit` stays zero-dependency for local paths and Amazon S3 only (no Azure/ADLS SDK bundled).
+
 ### `audit`: inspect local or S3 Parquet file sizes
 
 ```bash
@@ -145,15 +147,17 @@ Recommendations:
 
 ## Using with CI & Coding Agents
 
-Pass `--json` to get stable, structured output and rely on exit codes for flow control:
+Pass `--json` to get stable, structured output (including `"schema_version": "1"`), use `--format github-summary` for GitHub Actions job summaries, and rely on exit codes for flow control:
 
 ```bash
 # Gate a pipeline step or pull request check on S3 layout health
-parquet-preflight audit s3://example-bucket/events/ --fail-on-warn --json > audit.json
+parquet-preflight audit s3://example-bucket/events/ --group-by-partition --fail-on-warn --json > audit.json
 
 # Gate a Spark write config change before deployment
 parquet-preflight write-plan --total-gb 0.5 --partitions 4000 --fail-on-risk high --json
 ```
+
+For a copy-paste snippet for `CLAUDE.md`, `AGENTS.md`, or `.cursor/rules/`, see [Agent Usage Guide](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/agent-usage.md).
 
 ### Exit codes
 
@@ -165,6 +169,7 @@ parquet-preflight write-plan --total-gb 0.5 --partitions 4000 --fail-on-risk hig
 
 ## Docs & ADRs
 
+- [Agent Usage Guide](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/agent-usage.md): copy-paste snippet for `CLAUDE.md`, `AGENTS.md`, and Cursor rules.
 - [Architecture](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/architecture.md): package layout, data flow, and safety model.
 - [AWS CloudShell Guide](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/cloudshell.md): running read-only audits directly from your browser.
 - [Architecture Decision Records (ADRs)](https://github.com/Hemanth0411/parquet-preflight/tree/main/docs/adr):
