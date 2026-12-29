@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from collections import defaultdict
 from statistics import median
@@ -93,7 +94,11 @@ def _extract_hive_partition(prefix: str) -> str:
     norm = prefix.replace("\\", "/").strip("/")
     if not norm:
         return "(unpartitioned)"
-    parts = [seg for seg in norm.split("/") if "=" in seg and not seg.startswith("=")]
+    parts = []
+    for seg in norm.split("/"):
+        key, sep, value = seg.partition("=")
+        if sep and key and value:
+            parts.append(seg)
     return "/".join(parts) if parts else "(unpartitioned)"
 
 
@@ -196,7 +201,10 @@ def evaluate_entries(
     sizes = [e.size_bytes for e in entries]
     file_count = len(sizes)
     total_bytes = sum(sizes)
-    threshold_bytes = int(min_mb * MB)
+    try:
+        threshold_bytes = int(min_mb * MB)
+    except OverflowError as exc:
+        raise PreflightError("--min-mb is too large.") from exc
     small_count = sum(1 for s in sizes if s < threshold_bytes)
     small_ratio = small_count / file_count
     tiny_count = sum(1 for s in sizes if s < 1 * MB)
@@ -205,7 +213,7 @@ def evaluate_entries(
     buckets = _build_buckets(entries)
     worst_prefixes = _build_worst_prefixes(entries, threshold_bytes, top_n=top_prefixes)
     partition_rollups = (
-        _build_partition_rollups(entries, threshold_bytes, top_n=max(top_prefixes, 10))
+        _build_partition_rollups(entries, threshold_bytes, top_n=top_prefixes)
         if group_by_partition
         else []
     )
@@ -254,9 +262,12 @@ def evaluate_entries(
             f"Compact to ~{ideal_files} file(s) targeting ~128 MB each "
             "(e.g., coalesce/repartition before write, or run a compaction job)."
         )
+        safe_target = json.dumps(target)
+        stripped = target.rstrip("/\\")
+        staging_target = json.dumps(f"{stripped}-compacted")
         recommendations.append(
-            f'PySpark hint: spark.read.parquet("{target}").coalesce({ideal_files})'
-            f'.write.mode("overwrite").parquet("{target}")'
+            f"PySpark hint: spark.read.parquet({safe_target}).coalesce({ideal_files})"
+            f'.write.mode("overwrite").parquet({staging_target})'
         )
         if tiny_count > 0:
             recommendations.append(

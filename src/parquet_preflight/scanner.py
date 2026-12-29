@@ -6,6 +6,7 @@ and IAM credentials are already present in the environment.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from urllib.parse import urlparse
 
@@ -51,7 +52,10 @@ def scan_local(
         return entries
 
     if os.path.isfile(root_path):
-        size = os.path.getsize(root_path)
+        try:
+            size = os.path.getsize(root_path)
+        except OSError as exc:
+            raise PreflightError(f"Could not read file size for {root_path}: {exc}") from exc
         parent = os.path.dirname(root_path) or "."
         entries.append(FileEntry(path=root_path, prefix=parent, size_bytes=size))
         return entries
@@ -163,7 +167,8 @@ def read_s3_footer_length(client, s3_uri: str, file_size_bytes: int) -> int | No
 
     try:
         resp = client.get_object(Bucket=bucket, Key=key, Range="bytes=-8")
-        trailer = resp["Body"].read()
+        with contextlib.closing(resp["Body"]) as body:
+            trailer = body.read()
     except caught:
         return None
     return parse_footer_length(trailer, file_size_bytes)

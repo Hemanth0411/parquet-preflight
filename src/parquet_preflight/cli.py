@@ -204,6 +204,8 @@ def main(argv: list[str] | None = None) -> int:
                 top_prefixes=args.top_prefixes,
                 group_by_partition=args.group_by_partition,
             )
+            if args.as_json and args.output_format not in ("text", "json"):
+                raise PreflightError("Cannot combine --json with a conflicting --format value.")
             fmt = "json" if args.as_json else args.output_format
             if fmt == "json":
                 print(format_audit_json(result))
@@ -232,7 +234,10 @@ def main(argv: list[str] | None = None) -> int:
                     raise PreflightError("--rows requires a positive finite --row-bytes value.")
                 if args.rows <= 0:
                     raise PreflightError("--rows must be greater than 0.")
-                total_bytes = args.rows * args.row_bytes
+                try:
+                    total_bytes = args.rows * args.row_bytes
+                except OverflowError as exc:
+                    raise PreflightError("--rows * --row-bytes overflows finite range.") from exc
 
             result = plan_write(
                 total_bytes=total_bytes,
@@ -241,6 +246,8 @@ def main(argv: list[str] | None = None) -> int:
                 slots=args.slots,
                 estimated_task_seconds=args.task_seconds,
             )
+            if args.as_json and args.output_format not in ("text", "json"):
+                raise PreflightError("Cannot combine --json with a conflicting --format value.")
             fmt = "json" if args.as_json else args.output_format
             if fmt == "json":
                 print(format_write_plan_json(result))

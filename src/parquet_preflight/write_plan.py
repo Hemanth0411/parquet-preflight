@@ -34,7 +34,10 @@ def plan_write(
 
     total_mb = total_bytes / MB
     estimated_avg_mb = total_mb / partitions
-    recommended_coalesce = max(1, math.ceil(total_mb / target_file_mb))
+    ratio = total_mb / target_file_mb
+    if not math.isfinite(ratio):
+        raise PreflightError("Ratio of dataset size to --target-mb overflows finite range.")
+    recommended_coalesce = max(1, math.ceil(ratio))
     recommended_file_mb = total_mb / recommended_coalesce
 
     commits_per_sec: float | None = None

@@ -1,8 +1,24 @@
 """Human-readable terminal and JSON formatters."""
 
 import json
+import re
 
 from parquet_preflight.models import AuditResult, WritePlanResult
+
+
+def _md_code_cell(value: str) -> str:
+    """Safely render an arbitrary string as an inline code span inside a Markdown table cell."""
+    cleaned = value.replace("\r", " ").replace("\n", " ").replace("|", "\\|")
+    runs = re.findall(r"`+", cleaned)
+    fence = "`" * (max((len(r) for r in runs), default=0) + 1)
+    if cleaned.startswith("`") or cleaned.endswith("`"):
+        cleaned = f" {cleaned} "
+    return f"{fence}{cleaned}{fence}"
+
+
+def _md_text(value: str) -> str:
+    """Flatten newlines for single-line Markdown bullets."""
+    return value.replace("\r", " ").replace("\n", " ")
 
 
 def format_bytes(num_bytes: float) -> str:
@@ -141,7 +157,7 @@ def format_audit_github_summary(result: AuditResult) -> str:
         "",
         "| Metric | Value |",
         "| --- | --- |",
-        f"| Target | `{result.target}` ({result.source}) |",
+        f"| Target | {_md_code_cell(result.target)} ({result.source}) |",
         f"| Files | {result.file_count:,} |",
         f"| Total size | {format_bytes(result.total_bytes)} |",
         f"| Median / Avg size | {format_bytes(result.median_bytes)} / {format_bytes(result.avg_bytes)} |",
@@ -169,17 +185,17 @@ def format_audit_github_summary(result: AuditResult) -> str:
         )
         for p in result.partition_rollups:
             lines.append(
-                f"| `{p.prefix}` | {p.small_file_count:,} / {p.file_count:,} | "
+                f"| {_md_code_cell(p.prefix)} | {p.small_file_count:,} / {p.file_count:,} | "
                 f"{p.small_file_ratio:.0%} | {format_bytes(p.avg_bytes)} | {format_bytes(p.total_bytes)} |"
             )
 
     if result.reasons:
         lines.extend(["", "**Findings:**"])
-        lines.extend(f"- {r}" for r in result.reasons)
+        lines.extend(f"- {_md_text(r)}" for r in result.reasons)
 
     if result.recommendations:
         lines.extend(["", "**Recommendations:**"])
-        lines.extend(f"- {r}" for r in result.recommendations)
+        lines.extend(f"- {_md_text(r)}" for r in result.recommendations)
 
     return "\n".join(lines)
 
