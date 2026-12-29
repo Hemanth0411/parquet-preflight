@@ -54,6 +54,9 @@ parquet-preflight audit s3://example-bucket/events/
 
 # S3 prefix with 8-byte Range GET footer sampling on the 10 smallest files
 parquet-preflight audit s3://example-bucket/events/ --sample-footers 10
+
+# Group small-file rollups by Hive partition keys (key=value)
+parquet-preflight audit s3://example-bucket/events/ --group-by-partition
 ```
 
 Example output:
@@ -78,8 +81,11 @@ Findings:
 
 Recommendations:
   - Compact to ~1 file(s) targeting ~128 MB each (e.g., coalesce/repartition before write, or run a compaction job).
+  - PySpark hint: spark.read.parquet("s3://example-bucket/events/").coalesce(1).write.mode("overwrite").parquet("s3://example-bucket/events-compacted")
   - Avoid inheriting a large shuffle.partitions count directly at write time.
 ```
+
+Non-`PASS` audits also include a copy-pasteable PySpark `coalesce(N)` compaction hint for the audited target.
 
 #### `audit` options
 
@@ -92,10 +98,12 @@ Recommendations:
 | `--max-files` | none | Stop scanning after `N` files (useful for large S3 prefixes). |
 | `--sample-footers` | `20` local / `0` S3 | Number of smallest files to read the last 8 bytes from for footer overhead. |
 | `--top-prefixes` | `5` | Number of small-file hotspot prefixes to display. |
+| `--group-by-partition` | off | Aggregate small-file counts and ratios by Hive partition keys (`key=value`). |
 | `--profile` | none | Optional AWS CLI profile name for S3 scans. |
 | `--region` | none | Optional AWS region name for S3 scans. |
 | `--fail-on-warn` | off | Exit with code `1` on `WARN` as well as `FAIL`. |
-| `--json` | off | Emit machine-readable JSON output. |
+| `--format` | `text` | Output format: `text`, `json`, or `github-summary`. |
+| `--json` | off | Emit machine-readable JSON output (alias for `--format json`). |
 
 ### `write-plan`: check a Spark/Parquet write before running it
 
@@ -141,7 +149,8 @@ Recommendations:
 | `--slots` | none | Concurrent writer task slots (for commit burst estimate). |
 | `--task-seconds` | none | Estimated seconds per write task (used with `--slots` for PUT/s estimate). |
 | `--fail-on-risk` | none | Exit with code `1` if risk meets or exceeds `medium` or `high`. |
-| `--json` | off | Emit machine-readable JSON output. |
+| `--format` | `text` | Output format: `text`, `json`, or `github-summary`. |
+| `--json` | off | Emit machine-readable JSON output (alias for `--format json`). |
 
 *\*Provide either `--total-gb` or `--rows` (mutually exclusive).*
 
@@ -155,6 +164,9 @@ parquet-preflight audit s3://example-bucket/events/ --group-by-partition --fail-
 
 # Gate a Spark write config change before deployment
 parquet-preflight write-plan --total-gb 0.5 --partitions 4000 --fail-on-risk high --json
+
+# Write Markdown summary directly to GitHub Actions job summary
+parquet-preflight audit s3://example-bucket/events/ --group-by-partition --format github-summary >> "$GITHUB_STEP_SUMMARY"
 ```
 
 For a copy-paste snippet for `CLAUDE.md`, `AGENTS.md`, or `.cursor/rules/`, see [Agent Usage Guide](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/agent-usage.md).
@@ -177,15 +189,17 @@ For a copy-paste snippet for `CLAUDE.md`, `AGENTS.md`, or `.cursor/rules/`, see 
   - [0002: Last 8-byte Parquet footer sampling](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0002-last-8-byte-parquet-footer.md)
   - [0003: LIST-only default on S3](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0003-list-only-default-on-s3.md)
   - [0004: Heuristic write-plan](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0004-heuristic-write-plan.md)
+  - [0005: Hive partition rollups and GitHub summary output](https://github.com/Hemanth0411/parquet-preflight/blob/main/docs/adr/0005-hive-partition-rollups-and-github-summary.md)
 
 ## Roadmap
 
-Planned ideas for `v0.2`:
+Shipped in `v0.2.0`:
 
-- Partition-aware `audit` summaries (group skew and small-file ratios by Hive partition keys).
-- Optional SARIF / GitHub Actions summary output for inline PR annotations.
-- Compaction command generator (emit ready-to-run Spark SQL / PySpark snippets based on audit output).
-- Support for auditing multiple prefixes in one run via a simple config file.
+- Partition-aware `audit` summaries via `--group-by-partition` (Hive `key=value` rollups).
+- GitHub Actions summary output via `--format github-summary` on both `audit` and `write-plan`.
+- Copy-pasteable PySpark `coalesce(N)` compaction hint on non-`PASS` audits.
+
+Further features will be driven by real user issues and feedback.
 
 ## Development
 
